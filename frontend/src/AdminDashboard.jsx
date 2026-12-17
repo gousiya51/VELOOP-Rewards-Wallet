@@ -1,8 +1,9 @@
 
+
 import { useEffect, useState } from "react";
 import axios from "axios";
 
-const API_URL = "http://localhost:5001/api";
+const API_URL = "http://localhost:5000/api";
 
 function AdminDashboard({ token, user, onLogout }) {
   const authConfig = {
@@ -120,10 +121,10 @@ function AdminDashboard({ token, user, onLogout }) {
     setError("");
     setActionMessage("");
 
-    let rejectionReason = "";
+    let requestBody = {};
 
     if (action === "reject") {
-      rejectionReason = window.prompt(
+      const rejectionReason = window.prompt(
         "Enter the reason for rejecting this withdrawal:"
       );
 
@@ -133,19 +134,49 @@ function AdminDashboard({ token, user, onLogout }) {
         setError("Rejection reason is required.");
         return;
       }
+
+      requestBody = {
+        rejectionReason: rejectionReason.trim(),
+      };
     }
 
-    if (
-      action === "approve" &&
-      !window.confirm("Are you sure you want to approve this withdrawal?")
-    ) {
-      return;
+    if (action === "approve") {
+      const transactionReference = window.prompt(
+        "Enter the real payment transaction reference. Only continue after you have actually sent the payout:"
+      );
+
+      if (transactionReference === null) return;
+
+      if (!transactionReference.trim()) {
+        setError("Transaction reference is required.");
+        return;
+      }
+
+      const reviewNote = window.prompt(
+        "Enter an optional review note:",
+        "Payout completed"
+      );
+
+      if (reviewNote === null) return;
+
+      if (
+        !window.confirm(
+          "Confirm that the payout has already been sent and the transaction reference is correct."
+        )
+      ) {
+        return;
+      }
+
+      requestBody = {
+        transactionReference: transactionReference.trim(),
+        reviewNote: reviewNote.trim(),
+      };
     }
 
     try {
       const response = await axios.patch(
         `${API_URL}/admin/withdrawals/${withdrawalId}/${action}`,
-        action === "reject" ? { rejectionReason } : {},
+        requestBody,
         authConfig
       );
 
@@ -420,6 +451,8 @@ function AdminDashboard({ token, user, onLogout }) {
                       "Payout Details",
                       "Status",
                       "Date",
+                      "Transaction Reference",
+                      "Review Note",
                       "Actions",
                     ].map((heading) => (
                       <th key={heading} style={{
@@ -468,6 +501,14 @@ function AdminDashboard({ token, user, onLogout }) {
                       </td>
 
                       <td style={{ padding: 12 }}>
+                        {item.transactionReference || "-"}
+                      </td>
+
+                      <td style={{ padding: 12 }}>
+                        {item.reviewNote || "-"}
+                      </td>
+
+                      <td style={{ padding: 12 }}>
                         {item.status === "PENDING" ? (
                           <>
                             <button
@@ -505,7 +546,7 @@ function AdminDashboard({ token, user, onLogout }) {
 
                   {withdrawals.length === 0 && (
                     <tr>
-                      <td colSpan="8" style={{ padding: 20 }}>
+                      <td colSpan="10" style={{ padding: 20 }}>
                         No withdrawals found.
                       </td>
                     </tr>
