@@ -1,5 +1,4 @@
 
-
 const mongoose = require("mongoose");
 
 const User = require("../data_models/User");
@@ -259,15 +258,37 @@ const getAllWithdrawals = async (req, res) => {
     }
 };
 
-// ADMIN: Approve a withdrawal request
+// ADMIN: Approve withdrawal with UPI transaction reference
 const approveWithdrawal = async (req, res) => {
     try {
         const { withdrawalId } = req.params;
-        const { reviewNote = "" } = req.body || {};
+
+        const {
+            reviewNote = "",
+            transactionReference
+        } = req.body || {};
 
         if (!mongoose.Types.ObjectId.isValid(withdrawalId)) {
             return res.status(400).json({
                 message: "Invalid withdrawal ID"
+            });
+        }
+
+        if (
+            typeof transactionReference !== "string" ||
+            !transactionReference.trim()
+        ) {
+            return res.status(400).json({
+                message: "UPI transaction reference is required"
+            });
+        }
+
+        if (
+            typeof reviewNote !== "string" ||
+            reviewNote.length > 500
+        ) {
+            return res.status(400).json({
+                message: "Invalid review note"
             });
         }
 
@@ -279,11 +300,15 @@ const approveWithdrawal = async (req, res) => {
             {
                 $set: {
                     status: "APPROVED",
-                    reviewNote,
+                    reviewNote: reviewNote.trim(),
+                    transactionReference: transactionReference.trim(),
                     reviewedAt: new Date()
                 }
             },
-            { new: true }
+            {
+                new: true,
+                runValidators: true
+            }
         );
 
         if (!withdrawal) {
@@ -293,7 +318,7 @@ const approveWithdrawal = async (req, res) => {
         }
 
         return res.status(200).json({
-            message: "Withdrawal approved successfully",
+            message: "Withdrawal approved and transaction reference saved successfully",
             withdrawal
         });
 
@@ -304,7 +329,7 @@ const approveWithdrawal = async (req, res) => {
     }
 };
 
-// ADMIN: Reject a withdrawal request and refund VEs
+// ADMIN: Reject withdrawal request and refund VEs
 const rejectWithdrawal = async (req, res) => {
     let session;
 

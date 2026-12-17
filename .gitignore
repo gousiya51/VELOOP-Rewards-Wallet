@@ -22,3 +22,6 @@ npm-debug.log*
 # OS files
 .DS_Store
 Thumbs.db
+# Temporary password reset scripts
+**/resetAdminPassword.js
+**/resetTestUserPassword.js
