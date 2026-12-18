@@ -1,5 +1,4 @@
 
-
 import { useEffect, useState } from "react";
 import axios from "axios";
 
@@ -509,7 +508,7 @@ function AdminDashboard({ token, user, onLogout }) {
                       </td>
 
                       <td style={{ padding: 12 }}>
-                        {item.status === "PENDING" ? (
+                        {String(item.status || "").trim().toUpperCase() === "PENDING" ? (
                           <>
                             <button
                               onClick={() =>
@@ -627,49 +626,65 @@ function AdminDashboard({ token, user, onLogout }) {
                     </td>
 
                     <td style={{ padding: 12 }}>
-                      <button
-                        onClick={() => openUser(item._id)}
-                        style={{
-                          ...buttonStyle,
-                          background: "#087c58",
-                          color: "white",
-                        }}
-                      >
-                        View
-                      </button>
+                      <div style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                        gap: "8px",
+                      }}>
+                        <button
+                          onClick={() => openUser(item._id)}
+                          style={{
+                            ...buttonStyle,
+                            background: "#087c58",
+                            color: "white",
+                          }}
+                        >
+                          View
+                        </button>
 
-                      <button
-                        onClick={() => updateBlockStatus(item)}
-                        style={{
-                          ...buttonStyle,
-                          background: item.isBlocked ? "#087c58" : "#b42318",
-                          color: "white",
-                        }}
-                      >
-                        {item.isBlocked ? "Unblock" : "Block"}
-                      </button>
+                        <button
+                          onClick={() => updateBlockStatus(item)}
+                          style={{
+                            ...buttonStyle,
+                            background: item.isBlocked ? "#087c58" : "#b42318",
+                            color: "white",
+                          }}
+                        >
+                          {item.isBlocked ? "Unblock" : "Block"}
+                        </button>
 
-                      <button
-                        onClick={() => adjustWallet(item, "CREDIT")}
-                        style={{
-                          ...buttonStyle,
-                          background: "#e7f6ed",
-                          color: "#176b3a",
-                        }}
-                      >
-                        Credit
-                      </button>
+                        {/* Credit and Debit buttons stay together */}
+                        <div style={{
+                          display: "flex",
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: "8px",
+                          flexWrap: "nowrap",
+                        }}>
+                          <button
+                            onClick={() => adjustWallet(item, "CREDIT")}
+                            style={{
+                              ...buttonStyle,
+                              background: "#e7f6ed",
+                              color: "#176b3a",
+                            }}
+                          >
+                            Credit
+                          </button>
 
-                      <button
-                        onClick={() => adjustWallet(item, "DEBIT")}
-                        style={{
-                          ...buttonStyle,
-                          background: "#fff0e8",
-                          color: "#b42318",
-                        }}
-                      >
-                        Debit
-                      </button>
+                          <button
+                            onClick={() => adjustWallet(item, "DEBIT")}
+                            style={{
+                              ...buttonStyle,
+                              background: "#fff0e8",
+                              color: "#b42318",
+                            }}
+                          >
+                            Debit
+                          </button>
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 ))}
