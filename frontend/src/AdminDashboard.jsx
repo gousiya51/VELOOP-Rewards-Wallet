@@ -2,8 +2,10 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 
+
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
 function AdminDashboard({ token, user, onLogout }) {
   const authConfig = {
     headers: { Authorization: `Bearer ${token}` },
@@ -32,17 +34,32 @@ function AdminDashboard({ token, user, onLogout }) {
   const cardStyle = {
     background: "white",
     border: "1px solid #e5ece7",
-    borderRadius: "12px",
+    borderRadius: "14px",
     padding: "20px",
   };
 
-  const buttonStyle = {
-    padding: "9px 14px",
-    border: "none",
-    borderRadius: "7px",
-    cursor: "pointer",
-    fontWeight: "600",
-    margin: "3px",
+  const formatDate = (date) =>
+    date
+      ? new Date(date).toLocaleDateString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : "-";
+
+  const formatVE = (amount) =>
+    `${Number(amount ?? 0).toLocaleString("en-IN")} VEs`;
+
+  const getStatusClass = (status) => {
+    const value = String(status || "").toUpperCase();
+
+    if (value === "APPROVED") return "status-approved";
+    if (value === "REJECTED") return "status-rejected";
+    if (value === "PENDING") return "status-pending";
+    if (value === "PROCESSING") return "status-processing";
+    if (value === "CANCELLED") return "status-cancelled";
+
+    return "status-default";
   };
 
   // Fetch dashboard statistics
@@ -69,7 +86,7 @@ function AdminDashboard({ token, user, onLogout }) {
     setPagination(response.data.pagination || {});
   };
 
-  // Fetch all withdrawals
+  // Fetch withdrawals
   const fetchWithdrawals = async () => {
     setWithdrawalLoading(true);
 
@@ -83,14 +100,14 @@ function AdminDashboard({ token, user, onLogout }) {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        "Unable to fetch withdrawals."
+          "Unable to fetch withdrawals."
       );
     } finally {
       setWithdrawalLoading(false);
     }
   };
 
-  // Load dashboard data
+  // Load dashboard
   const loadDashboard = async () => {
     setLoading(true);
     setError("");
@@ -104,7 +121,7 @@ function AdminDashboard({ token, user, onLogout }) {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        "Unable to load admin dashboard."
+          "Unable to load admin dashboard."
       );
     } finally {
       setLoading(false);
@@ -158,13 +175,11 @@ function AdminDashboard({ token, user, onLogout }) {
 
       if (reviewNote === null) return;
 
-      if (
-        !window.confirm(
-          "Confirm that the payout has already been sent and the transaction reference is correct."
-        )
-      ) {
-        return;
-      }
+      const confirmed = window.confirm(
+        "Confirm that the payout has already been sent and the transaction reference is correct."
+      );
+
+      if (!confirmed) return;
 
       requestBody = {
         transactionReference: transactionReference.trim(),
@@ -189,33 +204,37 @@ function AdminDashboard({ token, user, onLogout }) {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        `Could not ${action} withdrawal.`
+          `Could not ${action} withdrawal.`
       );
     }
   };
 
-  // Open individual user details
+  // Open user details
   const openUser = async (userId) => {
     setError("");
     setActionMessage("");
 
     try {
-      const [details, transactions, withdrawals, redemptions] =
-        await Promise.all([
-          axios.get(`${API_URL}/admin/users/${userId}`, authConfig),
-          axios.get(
-            `${API_URL}/admin/users/${userId}/transactions`,
-            authConfig
-          ),
-          axios.get(
-            `${API_URL}/admin/users/${userId}/withdrawals`,
-            authConfig
-          ),
-          axios.get(
-            `${API_URL}/admin/users/${userId}/redemptions`,
-            authConfig
-          ),
-        ]);
+      const [
+        details,
+        transactions,
+        withdrawals,
+        redemptions,
+      ] = await Promise.all([
+        axios.get(`${API_URL}/admin/users/${userId}`, authConfig),
+        axios.get(
+          `${API_URL}/admin/users/${userId}/transactions`,
+          authConfig
+        ),
+        axios.get(
+          `${API_URL}/admin/users/${userId}/withdrawals`,
+          authConfig
+        ),
+        axios.get(
+          `${API_URL}/admin/users/${userId}/redemptions`,
+          authConfig
+        ),
+      ]);
 
       setSelectedUser(details.data.user);
 
@@ -227,7 +246,7 @@ function AdminDashboard({ token, user, onLogout }) {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        "Could not load user information."
+          "Could not load user information."
       );
     }
   };
@@ -236,11 +255,16 @@ function AdminDashboard({ token, user, onLogout }) {
   const updateBlockStatus = async (selected) => {
     const newStatus = !selected.isBlocked;
 
-    if (
-      !window.confirm(
-        `Are you sure you want to ${newStatus ? "block" : "unblock"} ${selected.name}?`
-      )
-    ) return;
+    const confirmed = window.confirm(
+      `Are you sure you want to ${
+        newStatus ? "block" : "unblock"
+      } ${selected.name}?`
+    );
+
+    if (!confirmed) return;
+
+    setError("");
+    setActionMessage("");
 
     try {
       const response = await axios.patch(
@@ -262,12 +286,12 @@ function AdminDashboard({ token, user, onLogout }) {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        "Could not update user status."
+          "Could not update user status."
       );
     }
   };
 
-  // Credit or debit user wallet
+  // Credit or debit wallet
   const adjustWallet = async (selected, type) => {
     const amountText = window.prompt(
       `Enter the number of VEs to ${type.toLowerCase()} for ${selected.name}:`
@@ -289,6 +313,9 @@ function AdminDashboard({ token, user, onLogout }) {
 
     if (description === null) return;
 
+    setError("");
+    setActionMessage("");
+
     try {
       const response = await axios.patch(
         `${API_URL}/admin/users/${selected._id}/wallet/${type.toLowerCase()}`,
@@ -308,236 +335,280 @@ function AdminDashboard({ token, user, onLogout }) {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-        "Wallet adjustment failed."
+          "Wallet adjustment failed."
       );
     }
   };
 
-  const formatDate = (date) =>
-    date ? new Date(date).toLocaleDateString() : "-";
-
-  const formatVE = (amount) => `${amount ?? 0} VEs`;
+  const statCards = [
+    {
+      label: "Total Users",
+      value: stats.totalUsers,
+      icon: "👥",
+    },
+    {
+      label: "Total Withdrawals",
+      value: stats.totalWithdrawals,
+      icon: "💸",
+    },
+    {
+      label: "Pending Withdrawals",
+      value: stats.pendingWithdrawals,
+      icon: "⏳",
+    },
+    {
+      label: "Approved Withdrawals",
+      value: stats.approvedWithdrawals,
+      icon: "✓",
+    },
+    {
+      label: "Rejected Withdrawals",
+      value: stats.rejectedWithdrawals,
+      icon: "↗",
+    },
+    {
+      label: "Total Redemptions",
+      value: stats.totalRedemptions,
+      icon: "🎁",
+    },
+    {
+      label: "VEs Credited",
+      value: stats.totalVEsCredited,
+      icon: "＋",
+    },
+    {
+      label: "VEs Debited",
+      value: stats.totalVEsDebited,
+      icon: "−",
+    },
+  ];
 
   if (loading) {
-    return <div style={{ padding: 40 }}>Loading admin dashboard...</div>;
+    return (
+      <div className="admin-loading">
+        <div className="admin-spinner"></div>
+        <p>Loading VELoop Admin Dashboard...</p>
+      </div>
+    );
   }
 
   return (
-    <div style={{
-      minHeight: "100vh",
-      background: "#f3f7f4",
-      fontFamily: "Arial, sans-serif",
-      color: "#24352c",
-    }}>
+    <div className="admin-dashboard">
 
       {/* Navigation */}
-      <nav style={{
-        background: "#075a42",
-        color: "white",
-        padding: "18px 5%",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 12,
-      }}>
-        <h2>VELoop Rewards | Admin</h2>
+      <nav className="admin-nav">
+        <div className="admin-brand">
+          <div className="admin-brand-icon">V</div>
+          <div>
+            <h2>VELoop Rewards</h2>
+            <span>Administration Panel</span>
+          </div>
+        </div>
 
-        <div>
-          <span style={{ marginRight: 15 }}>
-            {user?.name}
-          </span>
+        <div className="admin-nav-right">
+          <div className="admin-user-info">
+            <div className="admin-avatar">
+              {(user?.name || "A").charAt(0).toUpperCase()}
+            </div>
+            <span>{user?.name || "Admin"}</span>
+          </div>
 
-          <button
-            onClick={onLogout}
-            style={{
-              ...buttonStyle,
-              background: "white",
-              color: "#075a42",
-            }}
-          >
+          <button className="admin-logout" onClick={onLogout}>
             Logout
           </button>
         </div>
       </nav>
 
-      <main style={{
-        width: "90%",
-        maxWidth: 1200,
-        margin: "35px auto",
-      }}>
+      <main className="admin-main">
 
-        <h1>Admin Dashboard</h1>
-
-        <p style={{ color: "#77847d" }}>
-          Manage users, wallets, withdrawals and reward activity.
-        </p>
-
-        {/* Error message */}
-        {error && (
-          <div style={{
-            background: "#fdeaea",
-            color: "#b42318",
-            padding: 12,
-            borderRadius: 8,
-            marginTop: 15,
-          }}>
-            {error}
+        {/* Page heading */}
+        <div className="admin-page-heading">
+          <div>
+            <span className="admin-eyebrow">
+              ADMINISTRATION
+            </span>
+            <h1>Dashboard Overview</h1>
+            <p>
+              Manage users, wallets, withdrawals and reward activity.
+            </p>
           </div>
-        )}
 
-        {/* Success message */}
-        {actionMessage && (
-          <div style={{
-            background: "#e7f6ed",
-            color: "#176b3a",
-            padding: 12,
-            borderRadius: 8,
-            marginTop: 15,
-          }}>
-            {actionMessage}
-          </div>
-        )}
-
-        {/* Dashboard Overview */}
-        <h2 style={{ marginTop: 30 }}>Overview</h2>
-
-        <div style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-          gap: 15,
-          marginTop: 15,
-        }}>
-          {[
-            ["Total Users", stats.totalUsers],
-            ["Total Withdrawals", stats.totalWithdrawals],
-            ["Pending Withdrawals", stats.pendingWithdrawals],
-            ["Approved Withdrawals", stats.approvedWithdrawals],
-            ["Rejected Withdrawals", stats.rejectedWithdrawals],
-            ["Total Redemptions", stats.totalRedemptions],
-            ["VEs Credited", stats.totalVEsCredited],
-            ["VEs Debited", stats.totalVEsDebited],
-          ].map(([label, value]) => (
-            <div key={label} style={cardStyle}>
-              <p style={{ color: "#77847d" }}>{label}</p>
-              <h2 style={{ color: "#087c58", marginTop: 10 }}>
-                {value ?? 0}
-              </h2>
-            </div>
-          ))}
+          <button
+            className="admin-refresh"
+            onClick={loadDashboard}
+          >
+            ↻ Refresh Dashboard
+          </button>
         </div>
 
+        {/* Messages */}
+        {error && (
+          <div className="admin-alert admin-error">
+            <strong>!</strong>
+            <span>{error}</span>
+            <button onClick={() => setError("")}>×</button>
+          </div>
+        )}
+
+        {actionMessage && (
+          <div className="admin-alert admin-success">
+            <strong>✓</strong>
+            <span>{actionMessage}</span>
+            <button onClick={() => setActionMessage("")}>×</button>
+          </div>
+        )}
+
+        {/* Statistics */}
+        <section className="admin-section">
+          <div className="admin-section-heading">
+            <div>
+              <h2>Platform Statistics</h2>
+              <p>Current overview of VELoop activity.</p>
+            </div>
+          </div>
+
+          <div className="admin-stats-grid">
+            {statCards.map((card) => (
+              <div className="admin-stat-card" key={card.label}>
+                <div className="admin-stat-top">
+                  <span>{card.label}</span>
+                  <div className="admin-stat-icon">
+                    {card.icon}
+                  </div>
+                </div>
+
+                <h3>
+                  {Number(card.value ?? 0).toLocaleString("en-IN")}
+                </h3>
+              </div>
+            ))}
+          </div>
+        </section>
+
         {/* Withdrawal Management */}
-        <section style={{ ...cardStyle, marginTop: 30 }}>
-          <h2>Withdrawal Management</h2>
+        <section className="admin-panel withdrawal-panel">
+          <div className="admin-section-heading">
+            <div>
+              <h2>Withdrawal Management</h2>
+              <p>
+                Review payout requests and maintain transaction records.
+              </p>
+            </div>
+
+            <button
+              className="admin-refresh"
+              onClick={fetchWithdrawals}
+              disabled={withdrawalLoading}
+            >
+              {withdrawalLoading ? "Refreshing..." : "↻ Refresh"}
+            </button>
+          </div>
+
+          <div className="admin-demo-note">
+            <strong>Demo information:</strong> Historical testing
+            transactions may appear in this table. Approved records
+            indicate an admin-recorded payout and reference; they do
+            not independently verify a bank transfer.
+          </div>
 
           {withdrawalLoading ? (
-            <p>Loading withdrawals...</p>
+            <div className="admin-empty">
+              Loading withdrawals...
+            </div>
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{
-                width: "100%",
-                borderCollapse: "collapse",
-                textAlign: "left",
-              }}>
+            <div className="admin-table-wrapper">
+              <table className="admin-table">
                 <thead>
                   <tr>
-                    {[
-                      "User",
-                      "Method",
-                      "Amount",
-                      "Required VEs",
-                      "Payout Details",
-                      "Status",
-                      "Date",
-                      "Transaction Reference",
-                      "Review Note",
-                      "Actions",
-                    ].map((heading) => (
-                      <th key={heading} style={{
-                        padding: 12,
-                        borderBottom: "1px solid #ddd",
-                      }}>
-                        {heading}
-                      </th>
-                    ))}
+                    <th>User</th>
+                    <th>Method</th>
+                    <th>Amount</th>
+                    <th>Required VEs</th>
+                    <th>Payout Details</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th>Transaction Reference</th>
+                    <th>Review Note</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
 
                 <tbody>
                   {withdrawals.map((item) => (
                     <tr key={item._id}>
-                      <td style={{ padding: 12 }}>
-                        {item.userId?.name || "Unknown"}
-                        <br />
-                        {item.userId?.email || "-"}
+                      <td>
+                        <div className="admin-table-user">
+                          <strong>
+                            {item.userId?.name || "Unknown"}
+                          </strong>
+                          <span>
+                            {item.userId?.email || "-"}
+                          </span>
+                        </div>
                       </td>
 
-                      <td style={{ padding: 12 }}>
-                        {item.method || "-"}
+                      <td>{item.method || "-"}</td>
+
+                      <td>
+                        <strong>
+                          {item.currencyAmount ??
+                            item.payoutAmount ??
+                            0}{" "}
+                          {item.currency || ""}
+                        </strong>
                       </td>
 
-                      <td style={{ padding: 12 }}>
-                        {item.currencyAmount ?? item.payoutAmount ?? 0} {item.currency || ""}
-                      </td>
+                      <td>{formatVE(item.requiredVEs)}</td>
 
-                      <td style={{ padding: 12 }}>
-                        {formatVE(item.requiredVEs)}
-                      </td>
-
-                      <td style={{ padding: 12 }}>
+                      <td>
                         {item.payoutDetails?.upiId ||
                           item.payoutDetails?.accountNumber ||
                           "-"}
                       </td>
 
-                      <td style={{ padding: 12 }}>
-                        <strong>{item.status}</strong>
+                      <td>
+                        <span
+                          className={`admin-status ${getStatusClass(
+                            item.status
+                          )}`}
+                        >
+                          {item.status || "UNKNOWN"}
+                        </span>
                       </td>
 
-                      <td style={{ padding: 12 }}>
-                        {formatDate(item.createdAt)}
-                      </td>
+                      <td>{formatDate(item.createdAt)}</td>
 
-                      <td style={{ padding: 12 }}>
+                      <td className="admin-reference">
                         {item.transactionReference || "-"}
                       </td>
 
-                      <td style={{ padding: 12 }}>
-                        {item.reviewNote || "-"}
-                      </td>
+                      <td>{item.reviewNote || "-"}</td>
 
-                      <td style={{ padding: 12 }}>
-                        {String(item.status || "").trim().toUpperCase() === "PENDING" ? (
-                          <>
+                      <td>
+                        {String(item.status || "")
+                          .trim()
+                          .toUpperCase() === "PENDING" ? (
+                          <div className="admin-action-group">
                             <button
+                              className="admin-btn approve-btn"
                               onClick={() =>
                                 reviewWithdrawal(item._id, "approve")
                               }
-                              style={{
-                                ...buttonStyle,
-                                background: "#087c58",
-                                color: "white",
-                              }}
                             >
                               Approve
                             </button>
 
                             <button
+                              className="admin-btn reject-btn"
                               onClick={() =>
                                 reviewWithdrawal(item._id, "reject")
                               }
-                              style={{
-                                ...buttonStyle,
-                                background: "#b42318",
-                                color: "white",
-                              }}
                             >
                               Reject
                             </button>
-                          </>
+                          </div>
                         ) : (
-                          "-"
+                          <span className="admin-muted">Reviewed</span>
                         )}
                       </td>
                     </tr>
@@ -545,8 +616,10 @@ function AdminDashboard({ token, user, onLogout }) {
 
                   {withdrawals.length === 0 && (
                     <tr>
-                      <td colSpan="10" style={{ padding: 20 }}>
-                        No withdrawals found.
+                      <td colSpan="10">
+                        <div className="admin-empty">
+                          No withdrawals found.
+                        </div>
                       </td>
                     </tr>
                   )}
@@ -554,136 +627,103 @@ function AdminDashboard({ token, user, onLogout }) {
               </table>
             </div>
           )}
-
-          <button
-            onClick={fetchWithdrawals}
-            style={{
-              ...buttonStyle,
-              background: "#087c58",
-              color: "white",
-              marginTop: 15,
-            }}
-          >
-            Refresh Withdrawals
-          </button>
         </section>
 
         {/* User Management */}
-        <section style={{ ...cardStyle, marginTop: 30 }}>
-          <h2>User Management</h2>
+        <section className="admin-panel user-panel">
+          <div className="admin-section-heading">
+            <div>
+              <h2>User Management</h2>
+              <p>
+                View accounts, manage wallet balances and control access.
+              </p>
+            </div>
+          </div>
 
-          <input
-            value={search}
-            onChange={(e) => {
-              setPage(1);
-              setSearch(e.target.value);
-            }}
-            placeholder="Search users by name or email..."
-            style={{
-              width: "100%",
-              maxWidth: 450,
-              padding: 12,
-              border: "1px solid #ccd8d0",
-              borderRadius: 8,
-              margin: "18px 0",
-              boxSizing: "border-box",
-            }}
-          />
+          <div className="admin-search-wrapper">
+            <span>⌕</span>
+            <input
+              value={search}
+              onChange={(e) => {
+                setPage(1);
+                setSearch(e.target.value);
+              }}
+              placeholder="Search users by name or email..."
+            />
+          </div>
 
-          <div style={{ overflowX: "auto" }}>
-            <table style={{
-              width: "100%",
-              borderCollapse: "collapse",
-              textAlign: "left",
-            }}>
+          <div className="admin-table-wrapper">
+            <table className="admin-table user-table">
               <thead>
                 <tr>
-                  {["Name", "Email", "Wallet Balance", "Status", "Actions"].map(
-                    (heading) => (
-                      <th key={heading} style={{
-                        padding: 12,
-                        borderBottom: "1px solid #ddd",
-                      }}>
-                        {heading}
-                      </th>
-                    )
-                  )}
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Wallet Balance</th>
+                  <th>Account Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
 
               <tbody>
                 {users.map((item) => (
                   <tr key={item._id}>
-                    <td style={{ padding: 12 }}>{item.name}</td>
-                    <td style={{ padding: 12 }}>{item.email}</td>
-
-                    <td style={{ padding: 12 }}>
-                      {formatVE(item.walletBalance)}
+                    <td>
+                      <strong>{item.name}</strong>
                     </td>
 
-                    <td style={{ padding: 12 }}>
-                      {item.isBlocked ? "Blocked" : "Active"}
+                    <td>{item.email}</td>
+
+                    <td>
+                      <strong className="admin-wallet-value">
+                        {formatVE(item.walletBalance)}
+                      </strong>
                     </td>
 
-                    <td style={{ padding: 12 }}>
-                      <div style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        alignItems: "center",
-                        gap: "8px",
-                      }}>
+                    <td>
+                      <span
+                        className={`admin-status ${
+                          item.isBlocked
+                            ? "status-rejected"
+                            : "status-approved"
+                        }`}
+                      >
+                        {item.isBlocked ? "Blocked" : "Active"}
+                      </span>
+                    </td>
+
+                    <td>
+                      <div className="admin-user-actions">
                         <button
+                          className="admin-btn view-btn"
                           onClick={() => openUser(item._id)}
-                          style={{
-                            ...buttonStyle,
-                            background: "#087c58",
-                            color: "white",
-                          }}
                         >
                           View
                         </button>
 
                         <button
+                          className={`admin-btn ${
+                            item.isBlocked
+                              ? "credit-btn"
+                              : "block-btn"
+                          }`}
                           onClick={() => updateBlockStatus(item)}
-                          style={{
-                            ...buttonStyle,
-                            background: item.isBlocked ? "#087c58" : "#b42318",
-                            color: "white",
-                          }}
                         >
                           {item.isBlocked ? "Unblock" : "Block"}
                         </button>
 
-                        {/* Credit and Debit buttons stay together */}
-                        <div style={{
-                          display: "flex",
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: "8px",
-                          flexWrap: "nowrap",
-                        }}>
-                          <button
-                            onClick={() => adjustWallet(item, "CREDIT")}
-                            style={{
-                              ...buttonStyle,
-                              background: "#e7f6ed",
-                              color: "#176b3a",
-                            }}
-                          >
-                            Credit
-                          </button>
+                        <button
+                          className="admin-btn credit-btn"
+                          onClick={() => adjustWallet(item, "CREDIT")}
+                        >
+                          + Credit
+                        </button>
 
-                          <button
-                            onClick={() => adjustWallet(item, "DEBIT")}
-                            style={{
-                              ...buttonStyle,
-                              background: "#fff0e8",
-                              color: "#b42318",
-                            }}
-                          >
-                            Debit
-                          </button>
-                        </div>
+                        <button
+                          className="admin-btn debit-btn"
+                          onClick={() => adjustWallet(item, "DEBIT")}
+                        >
+                          − Debit
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -691,8 +731,10 @@ function AdminDashboard({ token, user, onLogout }) {
 
                 {users.length === 0 && (
                   <tr>
-                    <td colSpan="5" style={{ padding: 20 }}>
-                      No users found.
+                    <td colSpan="5">
+                      <div className="admin-empty">
+                        No users found.
+                      </div>
                     </td>
                   </tr>
                 )}
@@ -701,144 +743,201 @@ function AdminDashboard({ token, user, onLogout }) {
           </div>
 
           {/* Pagination */}
-          <div style={{
-            display: "flex",
-            gap: 12,
-            alignItems: "center",
-            marginTop: 20,
-          }}>
+          <div className="admin-pagination">
             <button
               disabled={page <= 1}
               onClick={() => setPage(page - 1)}
-              style={buttonStyle}
             >
-              Previous
+              ← Previous
             </button>
 
             <span>
-              Page {pagination.currentPage || 1} of {pagination.totalPages || 1}
+              Page {pagination.currentPage || 1} of{" "}
+              {pagination.totalPages || 1}
             </span>
 
             <button
               disabled={page >= (pagination.totalPages || 1)}
               onClick={() => setPage(page + 1)}
-              style={buttonStyle}
             >
-              Next
+              Next →
             </button>
           </div>
         </section>
 
         {/* Individual User Details */}
         {selectedUser && (
-          <section style={{ ...cardStyle, marginTop: 30 }}>
-            <div style={{
-              display: "flex",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: 10,
-            }}>
-              <h2>User Details</h2>
+          <section className="admin-panel user-details-panel">
+            <div className="admin-section-heading">
+              <div>
+                <h2>User Details</h2>
+                <p>Account information and activity history.</p>
+              </div>
 
               <button
+                className="admin-refresh"
                 onClick={() => setSelectedUser(null)}
-                style={buttonStyle}
               >
-                Close
+                Close ×
               </button>
             </div>
 
-            <p><b>Name:</b> {selectedUser.name}</p>
-            <p><b>Email:</b> {selectedUser.email}</p>
-            <p><b>Wallet:</b> {formatVE(selectedUser.walletBalance)}</p>
-            <p>
-              <b>Status:</b>{" "}
-              {selectedUser.isBlocked ? "Blocked" : "Active"}
-            </p>
+            <div className="admin-profile-card">
+              <div className="admin-profile-avatar">
+                {(selectedUser.name || "U")
+                  .charAt(0)
+                  .toUpperCase()}
+              </div>
 
-            {/* Transactions */}
-            <h3 style={{ marginTop: 25 }}>Transactions</h3>
-
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", textAlign: "left" }}>
-                <tbody>
-                  {userHistory.transactions.map((item) => (
-                    <tr key={item._id}>
-                      <td>{item.type}</td>
-                      <td>{formatVE(item.amount)}</td>
-                      <td>{item.description}</td>
-                      <td>{formatDate(item.createdAt)}</td>
-                    </tr>
-                  ))}
-
-                  {userHistory.transactions.length === 0 && (
-                    <tr>
-                      <td>No transactions found.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+              <div>
+                <h3>{selectedUser.name}</h3>
+                <p>{selectedUser.email}</p>
+              </div>
             </div>
 
-            {/* User Withdrawals */}
-            <h3 style={{ marginTop: 25 }}>Withdrawals</h3>
+            <div className="admin-user-summary">
+              <div>
+                <span>Wallet Balance</span>
+                <strong>
+                  {formatVE(selectedUser.walletBalance)}
+                </strong>
+              </div>
 
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", textAlign: "left" }}>
-                <tbody>
-                  {userHistory.withdrawals.map((item) => (
-                    <tr key={item._id}>
-                      <td>
-                        {formatVE(item.requiredVEs ?? item.amount)}
-                      </td>
-                      <td>{item.status}</td>
-                      <td>{formatDate(item.createdAt)}</td>
-                    </tr>
-                  ))}
+              <div>
+                <span>Account Status</span>
+                <strong>
+                  {selectedUser.isBlocked ? "Blocked" : "Active"}
+                </strong>
+              </div>
+            </div>
 
-                  {userHistory.withdrawals.length === 0 && (
+            {/* Transactions */}
+            <div className="admin-history-section">
+              <h3>Transaction History</h3>
+
+              <div className="admin-table-wrapper">
+                <table className="admin-table">
+                  <thead>
                     <tr>
-                      <td>No withdrawals found.</td>
+                      <th>Type</th>
+                      <th>Amount</th>
+                      <th>Description</th>
+                      <th>Date</th>
                     </tr>
-                  )}
-                </tbody>
-              </table>
+                  </thead>
+
+                  <tbody>
+                    {userHistory.transactions.map((item) => (
+                      <tr key={item._id}>
+                        <td>{item.type || "-"}</td>
+                        <td>{formatVE(item.amount)}</td>
+                        <td>{item.description || "-"}</td>
+                        <td>{formatDate(item.createdAt)}</td>
+                      </tr>
+                    ))}
+
+                    {userHistory.transactions.length === 0 && (
+                      <tr>
+                        <td colSpan="4">
+                          No transactions found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Withdrawals */}
+            <div className="admin-history-section">
+              <h3>Withdrawal History</h3>
+
+              <div className="admin-table-wrapper">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Required VEs</th>
+                      <th>Status</th>
+                      <th>Date</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {userHistory.withdrawals.map((item) => (
+                      <tr key={item._id}>
+                        <td>
+                          {formatVE(
+                            item.requiredVEs ?? item.amount
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className={`admin-status ${getStatusClass(
+                              item.status
+                            )}`}
+                          >
+                            {item.status || "-"}
+                          </span>
+                        </td>
+                        <td>{formatDate(item.createdAt)}</td>
+                      </tr>
+                    ))}
+
+                    {userHistory.withdrawals.length === 0 && (
+                      <tr>
+                        <td colSpan="3">
+                          No withdrawals found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             {/* Redemptions */}
-            <h3 style={{ marginTop: 25 }}>Redemptions</h3>
+            <div className="admin-history-section">
+              <h3>Redemption History</h3>
 
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", textAlign: "left" }}>
-                <tbody>
-                  {userHistory.redemptions.map((item) => (
-                    <tr key={item._id}>
-                      <td>{item.rewardTitle || "Reward"}</td>
-                      <td>{formatVE(item.pointsSpent)}</td>
-                      <td>{item.status}</td>
-                      <td>{formatDate(item.createdAt)}</td>
-                    </tr>
-                  ))}
-
-                  {userHistory.redemptions.length === 0 && (
+              <div className="admin-table-wrapper">
+                <table className="admin-table">
+                  <thead>
                     <tr>
-                      <td>No redemptions found.</td>
+                      <th>Reward</th>
+                      <th>Points Spent</th>
+                      <th>Status</th>
+                      <th>Date</th>
                     </tr>
-                  )}
-                </tbody>
-              </table>
+                  </thead>
+
+                  <tbody>
+                    {userHistory.redemptions.map((item) => (
+                      <tr key={item._id}>
+                        <td>{item.rewardTitle || "Reward"}</td>
+                        <td>{formatVE(item.pointsSpent)}</td>
+                        <td>{item.status || "-"}</td>
+                        <td>{formatDate(item.createdAt)}</td>
+                      </tr>
+                    ))}
+
+                    {userHistory.redemptions.length === 0 && (
+                      <tr>
+                        <td colSpan="4">
+                          No redemptions found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </section>
         )}
-
       </main>
 
-      <footer style={{
-        textAlign: "center",
-        padding: 25,
-        color: "#77847d",
-      }}>
-        © 2026 VELoop Rewards. All rights reserved.
+      <footer className="admin-footer">
+        <strong>VELoop Rewards</strong>
+        <span>© 2026 VELoop Rewards. All rights reserved.</span>
       </footer>
     </div>
   );

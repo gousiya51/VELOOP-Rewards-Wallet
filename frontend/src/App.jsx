@@ -764,7 +764,7 @@ const handleWithdrawal = async (e) => {
   <h2 style={{ marginBottom: "8px" }}>Withdraw VEs</h2>
 
   <p style={{ color: "#77847d", marginBottom: "20px" }}>
-    Convert your VEs into money through UPI.
+    Request a UPI payout. Payments are processed manually after admin approval.
   </p>
 
   {withdrawalMessage && (
