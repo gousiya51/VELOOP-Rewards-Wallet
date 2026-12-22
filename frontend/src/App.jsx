@@ -43,6 +43,7 @@ function App() {
   const [selectedOption, setSelectedOption] = useState("upi_10");
   const [upiId, setUpiId] = useState("");
   const [withdrawals, setWithdrawals] = useState([]);
+
   const [withdrawalLoading, setWithdrawalLoading] = useState(false);
   const [withdrawalSubmitting, setWithdrawalSubmitting] = useState(false);
   const [withdrawalMessage, setWithdrawalMessage] = useState("");
@@ -148,8 +149,8 @@ function App() {
       setMessageType("error");
       setMessage(
         error.response?.data?.message ||
-        error.message ||
-        "Unable to connect to the backend."
+          error.message ||
+          "Unable to connect to the backend."
       );
     } finally {
       setLoading(false);
@@ -176,7 +177,7 @@ function App() {
 
       setDashboardError(
         error.response?.data?.message ||
-        "Could not load dashboard information."
+          "Could not load dashboard information."
       );
     }
   };
@@ -202,7 +203,7 @@ function App() {
 
       setRewardsError(
         error.response?.data?.message ||
-        "Could not load available rewards."
+          "Could not load available rewards."
       );
     } finally {
       setRewardsLoading(false);
@@ -225,129 +226,149 @@ function App() {
 
       setRedemptionHistoryError(
         error.response?.data?.message ||
-        "Could not load redemption history."
+          "Could not load redemption history."
       );
     }
   };
+
   // Fetch payout options
-const fetchPayoutOptions = async () => {
-  try {
-    const response = await axios.get(
-      `${API_URL}/payout/options`,
-      authConfig
+  const fetchPayoutOptions = async () => {
+    try {
+      const response = await axios.get(
+        `${API_URL}/payout/options`,
+        authConfig
+      );
+
+      setPayoutMethods(
+        (response.data.payoutMethods || []).filter(
+          (method) =>
+            method.method === "UPI" &&
+            method.options?.some((option) => option.enabled !== false)
+        )
+      );
+    } catch (error) {
+      console.error("Payout options error:", error);
+
+      setWithdrawalError(
+        error.response?.data?.message ||
+          "Could not load withdrawal options."
+      );
+    }
+  };
+
+  // Fetch withdrawal history
+  const fetchWithdrawalHistory = async () => {
+    setWithdrawalLoading(true);
+
+    try {
+      const response = await axios.get(
+        `${API_URL}/payout/history`,
+        authConfig
+      );
+
+      setWithdrawals(response.data.withdrawals || []);
+    } catch (error) {
+      console.error("Withdrawal history error:", error);
+
+      setWithdrawalError(
+        error.response?.data?.message ||
+          "Could not load withdrawal history."
+      );
+    } finally {
+      setWithdrawalLoading(false);
+    }
+  };
+
+  // Submit withdrawal request
+  const handleWithdrawal = async (e) => {
+    e.preventDefault();
+
+    setWithdrawalMessage("");
+    setWithdrawalError("");
+
+    const method = payoutMethods.find(
+      (item) => item.method === "UPI"
     );
 
-    setPayoutMethods(
-      (response.data.payoutMethods || []).filter(
-        (method) =>
-          method.method === "UPI" &&
-          method.options?.some((option) => option.enabled !== false)
-      )
-    );
-  } catch (error) {
-    console.error("Payout options error:", error);
-    setWithdrawalError(
-      error.response?.data?.message ||
-      "Could not load withdrawal options."
-    );
-  }
-};
-
-// Fetch withdrawal history
-const fetchWithdrawalHistory = async () => {
-  try {
-    const response = await axios.get(
-      `${API_URL}/payout/history`,
-      authConfig
+    const option = method?.options?.find(
+      (item) =>
+        item.optionId === selectedOption &&
+        item.enabled !== false
     );
 
-    setWithdrawals(response.data.withdrawals || []);
-  } catch (error) {
-    console.error("Withdrawal history error:", error);
-    setWithdrawalError(
-      error.response?.data?.message ||
-      "Could not load withdrawal history."
+    if (!option) {
+      setWithdrawalError(
+        "Please select a valid withdrawal option."
+      );
+      return;
+    }
+
+    if (!upiId.trim()) {
+      setWithdrawalError(
+        "Please enter a demonstration UPI ID."
+      );
+      return;
+    }
+
+    if (wallet.walletBalance < option.requiredVEs) {
+      setWithdrawalError(
+        "Insufficient VEs for this withdrawal."
+      );
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Submit a demonstration withdrawal request for ₹${option.payoutValue} using ${option.requiredVEs} VEs? No actual payment will be transferred.`
     );
-  }
-};
 
-// Submit withdrawal request
-const handleWithdrawal = async (e) => {
-  e.preventDefault();
+    if (!confirmed) return;
 
-  setWithdrawalMessage("");
-  setWithdrawalError("");
+    setWithdrawalSubmitting(true);
 
-  const method = payoutMethods.find((item) => item.method === "UPI");
-  const option = method?.options?.find(
-    (item) => item.optionId === selectedOption &&
-      item.enabled !== false
-  );
+    try {
+      const idempotencyKey =
+        `withdraw-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  if (!option) {
-    setWithdrawalError("Please select a valid withdrawal option.");
-    return;
-  }
-
-  if (!upiId.trim()) {
-    setWithdrawalError("Please enter your UPI ID.");
-    return;
-  }
-
-  if (wallet.walletBalance < option.requiredVEs) {
-    setWithdrawalError("Insufficient VEs for this withdrawal.");
-    return;
-  }
-
-  if (!window.confirm(
-    `Withdraw ₹${option.payoutValue} for ${option.requiredVEs} VEs?`
-  )) return;
-
-  setWithdrawalSubmitting(true);
-
-  try {
-    const idempotencyKey =
-      `withdraw-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-    const response = await axios.post(
-      `${API_URL}/payout/withdraw`,
-      {
-        method: "UPI",
-        optionId: option.optionId,
-        payoutDetails: {
-          upiId: upiId.trim(),
+      const response = await axios.post(
+        `${API_URL}/payout/withdraw`,
+        {
+          method: "UPI",
+          optionId: option.optionId,
+          payoutDetails: {
+            upiId: upiId.trim(),
+          },
         },
-      },
-      {
-        ...authConfig,
-        headers: {
-          ...authConfig.headers,
-          "Idempotency-Key": idempotencyKey,
-        },
-      }
-    );
+        {
+          ...authConfig,
+          headers: {
+            ...authConfig.headers,
+            "Idempotency-Key": idempotencyKey,
+          },
+        }
+      );
 
-    setWithdrawalMessage(
-      response.data.message || "Withdrawal request submitted successfully!"
-    );
+      setWithdrawalMessage(
+        response.data.message ||
+          "Demonstration withdrawal request submitted successfully. No actual payment has been made."
+      );
 
-    setUpiId("");
+      setUpiId("");
 
-    await Promise.all([
-      fetchDashboard(),
-      fetchWithdrawalHistory(),
-    ]);
-  } catch (error) {
-    console.error("Withdrawal submission error:", error);
+      await Promise.all([
+        fetchDashboard(),
+        fetchWithdrawalHistory(),
+      ]);
+    } catch (error) {
+      console.error("Withdrawal submission error:", error);
 
-    setWithdrawalError(
-      error.response?.data?.message ||
-      "Unable to submit withdrawal request."
-    );
-  } finally {
-    setWithdrawalSubmitting(false);
-  }
-};
+      setWithdrawalError(
+        error.response?.data?.message ||
+          "Unable to submit withdrawal request."
+      );
+    } finally {
+      setWithdrawalSubmitting(false);
+    }
+  };
 
   // Load user dashboard after login
   useEffect(() => {
@@ -358,12 +379,13 @@ const handleWithdrawal = async (e) => {
       setDashboardError("");
 
       await Promise.all([
-  fetchDashboard(),
-  fetchRewards(),
-  fetchRedemptions(),
-  fetchPayoutOptions(),
-  fetchWithdrawalHistory(),
-]);
+        fetchDashboard(),
+        fetchRewards(),
+        fetchRedemptions(),
+        fetchPayoutOptions(),
+        fetchWithdrawalHistory(),
+      ]);
+
       setDashboardLoading(false);
     };
 
@@ -417,7 +439,7 @@ const handleWithdrawal = async (e) => {
 
       setRedemptionError(
         error.response?.data?.message ||
-        "Unable to redeem this reward."
+          "Unable to redeem this reward."
       );
     } finally {
       setRedeemingId(null);
@@ -440,10 +462,13 @@ const handleWithdrawal = async (e) => {
     setTransactions([]);
     setRewards([]);
     setRedemptions([]);
+    setWithdrawals([]);
 
     setDashboardError("");
     setRewardsError("");
     setRedemptionHistoryError("");
+    setWithdrawalError("");
+    setWithdrawalMessage("");
     setRedemptionMessage("");
     setRedemptionError("");
     setMessage("");
@@ -489,11 +514,34 @@ const handleWithdrawal = async (e) => {
           </button>
         </nav>
 
+        <div
+          style={{
+            width: "90%",
+            maxWidth: "1100px",
+            margin: "18px auto 0",
+            padding: "14px 18px",
+            background: "#fff8e8",
+            border: "1px solid #ead7a5",
+            borderRadius: "10px",
+            color: "#654d19",
+            fontSize: "13px",
+            lineHeight: "1.6",
+          }}
+        >
+          <strong>Academic Project Demonstration</strong>
+          <p style={{ marginTop: "5px" }}>
+            VEs are demonstration reward points, not real money.
+            Withdrawal requests are recorded for demonstration and
+            admin review only. This application does not transfer
+            actual UPI or bank payments.
+          </p>
+        </div>
+
         <main
           style={{
             width: "90%",
             maxWidth: "1100px",
-            margin: "45px auto",
+            margin: "35px auto",
             flex: 1,
           }}
         >
@@ -751,198 +799,298 @@ const handleWithdrawal = async (e) => {
                 )}
               </section>
 
-{/* WITHDRAWAL SECTION */}
-<section
-  style={{
-    background: "white",
-    padding: "25px",
-    borderRadius: "16px",
-    border: "1px solid #e5ece7",
-    marginBottom: "30px",
-  }}
->
-  <h2 style={{ marginBottom: "8px" }}>Withdraw VEs</h2>
+              {/* WITHDRAWAL SECTION */}
+              <section
+                style={{
+                  background: "white",
+                  padding: "25px",
+                  borderRadius: "16px",
+                  border: "1px solid #e5ece7",
+                  marginBottom: "30px",
+                }}
+              >
+                <h2 style={{ marginBottom: "8px" }}>
+                  Demonstration Withdrawal
+                </h2>
 
-  <p style={{ color: "#77847d", marginBottom: "20px" }}>
-    Request a UPI payout. Payments are processed manually after admin approval.
-  </p>
+                <p
+                  style={{
+                    color: "#77847d",
+                    marginBottom: "12px",
+                  }}
+                >
+                  This is a demonstration withdrawal workflow.
+                  Requests are recorded for manual admin review.
+                  No actual UPI or bank payment is transferred by
+                  this application.
+                </p>
 
-  {withdrawalMessage && (
-    <p style={{
-      background: "#e7f6ed",
-      color: "#176b3a",
-      padding: "12px",
-      borderRadius: "8px",
-      marginBottom: "15px",
-    }}>
-      {withdrawalMessage}
-    </p>
-  )}
+                <div
+                  style={{
+                    background: "#fff8e8",
+                    border: "1px solid #ead7a5",
+                    color: "#654d19",
+                    padding: "12px",
+                    borderRadius: "8px",
+                    fontSize: "13px",
+                    marginBottom: "20px",
+                  }}
+                >
+                  Use demonstration details only. Do not enter
+                  your real UPI ID or banking information.
+                </div>
 
-  {withdrawalError && (
-    <p style={{
-      background: "#fdeaea",
-      color: "#b42318",
-      padding: "12px",
-      borderRadius: "8px",
-      marginBottom: "15px",
-    }}>
-      {withdrawalError}
-    </p>
-  )}
+                {withdrawalMessage && (
+                  <p
+                    style={{
+                      background: "#e7f6ed",
+                      color: "#176b3a",
+                      padding: "12px",
+                      borderRadius: "8px",
+                      marginBottom: "15px",
+                    }}
+                  >
+                    {withdrawalMessage}
+                  </p>
+                )}
 
-  <form onSubmit={handleWithdrawal}>
-    <div style={{ marginBottom: "18px" }}>
-      <label style={{ display: "block", marginBottom: "8px" }}>
-        Withdrawal amount
-      </label>
+                {withdrawalError && (
+                  <p
+                    role="alert"
+                    style={{
+                      background: "#fdeaea",
+                      color: "#b42318",
+                      padding: "12px",
+                      borderRadius: "8px",
+                      marginBottom: "15px",
+                    }}
+                  >
+                    {withdrawalError}
+                  </p>
+                )}
 
-      <select
-        value={selectedOption}
-        onChange={(e) => setSelectedOption(e.target.value)}
-        style={{
-          width: "100%",
-          padding: "12px",
-          border: "1px solid #dce5df",
-          borderRadius: "8px",
-        }}
-      >
-        {payoutMethods
-          .find((item) => item.method === "UPI")
-          ?.options
-          .filter((option) => option.enabled !== false)
-          .map((option) => (
-            <option key={option.optionId} value={option.optionId}>
-              {option.name} - {option.requiredVEs} VEs
-            </option>
-          ))}
-      </select>
-    </div>
+                <form onSubmit={handleWithdrawal}>
+                  <div style={{ marginBottom: "18px" }}>
+                    <label
+                      style={{
+                        display: "block",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      Demonstration withdrawal amount
+                    </label>
 
-    {(() => {
-      const option = payoutMethods
-        .find((item) => item.method === "UPI")
-        ?.options.find((item) => item.optionId === selectedOption);
+                    <select
+                      value={selectedOption}
+                      onChange={(e) =>
+                        setSelectedOption(e.target.value)
+                      }
+                      required
+                      style={{
+                        width: "100%",
+                        padding: "12px",
+                        border: "1px solid #dce5df",
+                        borderRadius: "8px",
+                      }}
+                    >
+                      {payoutMethods
+                        .find((item) => item.method === "UPI")
+                        ?.options
+                        .filter(
+                          (option) => option.enabled !== false
+                        )
+                        .map((option) => (
+                          <option
+                            key={option.optionId}
+                            value={option.optionId}
+                          >
+                            {option.name} - {option.requiredVEs} VEs
+                          </option>
+                        ))}
+                    </select>
+                  </div>
 
-      return option ? (
-        <p style={{
-          color: "#087c58",
-          marginBottom: "15px",
-          fontWeight: "600",
-        }}>
-          Required: {option.requiredVEs} VEs
-          <br />
-          Your balance: {wallet.walletBalance} VEs
-          <br />
-          {wallet.walletBalance >= option.requiredVEs
-            ? "You can withdraw this amount."
-            : `You need ${option.requiredVEs - wallet.walletBalance} more VEs.`}
-        </p>
-      ) : null;
-    })()}
+                  {(() => {
+                    const option = payoutMethods
+                      .find((item) => item.method === "UPI")
+                      ?.options.find(
+                        (item) =>
+                          item.optionId === selectedOption
+                      );
 
-    <div style={{ marginBottom: "18px" }}>
-      <label style={{ display: "block", marginBottom: "8px" }}>
-        UPI ID
-      </label>
+                    return option ? (
+                      <p
+                        style={{
+                          color: "#087c58",
+                          marginBottom: "15px",
+                          fontWeight: "600",
+                        }}
+                      >
+                        Demonstration amount: ₹{option.payoutValue}
+                        <br />
+                        Required: {option.requiredVEs} VEs
+                        <br />
+                        Your balance: {wallet.walletBalance} VEs
+                        <br />
+                        {wallet.walletBalance >= option.requiredVEs
+                          ? "You have enough VEs for this demonstration request."
+                          : `You need ${option.requiredVEs - wallet.walletBalance} more VEs.`}
+                      </p>
+                    ) : null;
+                  })()}
 
-      <input
-        type="text"
-        placeholder="example@okaxis"
-        value={upiId}
-        onChange={(e) => setUpiId(e.target.value)}
-        required
-        style={{
-          width: "100%",
-          padding: "12px",
-          border: "1px solid #dce5df",
-          borderRadius: "8px",
-          boxSizing: "border-box",
-        }}
-      />
-    </div>
+                  <div style={{ marginBottom: "18px" }}>
+                    <label
+                      style={{
+                        display: "block",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      Demo UPI ID (do not enter a real payment ID)
+                    </label>
 
-    <button
-      type="submit"
-      disabled={withdrawalSubmitting}
-      style={{
-        width: "100%",
-        padding: "13px",
-        border: "none",
-        borderRadius: "8px",
-        background: "#087c58",
-        color: "white",
-        fontWeight: "600",
-        cursor: "pointer",
-      }}
-    >
-      {withdrawalSubmitting ? "Submitting..." : "Request Withdrawal"}
-    </button>
-  </form>
+                    <input
+                      type="text"
+                      placeholder="demo@upi"
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                      required
+                      autoComplete="off"
+                      style={{
+                        width: "100%",
+                        padding: "12px",
+                        border: "1px solid #dce5df",
+                        borderRadius: "8px",
+                        boxSizing: "border-box",
+                      }}
+                    />
+                  </div>
 
-  <div style={{ marginTop: "30px" }}>
-    <h3 style={{ marginBottom: "15px" }}>Withdrawal History</h3>
+                  <button
+                    type="submit"
+                    disabled={
+                      withdrawalSubmitting ||
+                      payoutMethods.length === 0
+                    }
+                    style={{
+                      width: "100%",
+                      padding: "13px",
+                      border: "none",
+                      borderRadius: "8px",
+                      background: "#087c58",
+                      color: "white",
+                      fontWeight: "600",
+                      cursor:
+                        withdrawalSubmitting ||
+                        payoutMethods.length === 0
+                          ? "not-allowed"
+                          : "pointer",
+                      opacity:
+                        withdrawalSubmitting ||
+                        payoutMethods.length === 0
+                          ? 0.7
+                          : 1,
+                    }}
+                  >
+                    {withdrawalSubmitting
+                      ? "Submitting..."
+                      : "Submit Demonstration Request"}
+                  </button>
+                </form>
 
-    {withdrawals.length === 0 ? (
-      <p style={{ color: "#77847d" }}>
-        No withdrawal requests found.
-      </p>
-    ) : (
-      <div style={{ overflowX: "auto" }}>
-        <table style={{
-          width: "100%",
-          borderCollapse: "collapse",
-          textAlign: "left",
-        }}>
-          <thead>
-            <tr>
-              <th style={{ padding: "12px" }}>Amount</th>
-              <th style={{ padding: "12px" }}>VEs</th>
-              <th style={{ padding: "12px" }}>UPI ID</th>
-              <th style={{ padding: "12px" }}>Status</th>
-              <th style={{ padding: "12px" }}>Date</th>
-            </tr>
-          </thead>
+                <div style={{ marginTop: "30px" }}>
+                  <h3 style={{ marginBottom: "15px" }}>
+                    Withdrawal History
+                  </h3>
 
-          <tbody>
-            {withdrawals.map((item) => (
-              <tr key={item._id}>
-                <td style={{ padding: "12px" }}>
-                  ₹{item.currencyAmount ?? item.payoutAmount ?? 0}
-                </td>
+                  {withdrawalLoading ? (
+                    <p style={{ color: "#77847d" }}>
+                      Loading withdrawal history...
+                    </p>
+                  ) : withdrawals.length === 0 ? (
+                    <p style={{ color: "#77847d" }}>
+                      No withdrawal requests found.
+                    </p>
+                  ) : (
+                    <div style={{ overflowX: "auto" }}>
+                      <table
+                        style={{
+                          width: "100%",
+                          borderCollapse: "collapse",
+                          textAlign: "left",
+                        }}
+                      >
+                        <thead>
+                          <tr>
+                            <th style={{ padding: "12px" }}>
+                              Amount
+                            </th>
+                            <th style={{ padding: "12px" }}>
+                              VEs
+                            </th>
+                            <th style={{ padding: "12px" }}>
+                              Payment Details
+                            </th>
+                            <th style={{ padding: "12px" }}>
+                              Status
+                            </th>
+                            <th style={{ padding: "12px" }}>
+                              Date
+                            </th>
+                          </tr>
+                        </thead>
 
-                <td style={{ padding: "12px" }}>
-                  {item.requiredVEs} VEs
-                </td>
+                        <tbody>
+                          {withdrawals.map((item) => (
+                            <tr key={item._id}>
+                              <td style={{ padding: "12px" }}>
+                                ₹
+                                {item.currencyAmount ??
+                                  item.payoutAmount ??
+                                  0}
+                              </td>
 
-                <td style={{ padding: "12px" }}>
-                  {item.payoutDetails?.upiId || "-"}
-                </td>
+                              <td style={{ padding: "12px" }}>
+                                {item.requiredVEs} VEs
+                              </td>
 
-                <td style={{
-                  padding: "12px",
-                  fontWeight: "600",
-                  color:
-                    item.status === "APPROVED" ? "#087c58" :
-                    item.status === "REJECTED" ? "#b42318" :
-                    "#946200",
-                }}>
-                  {item.status}
-                </td>
+                              <td style={{ padding: "12px" }}>
+                                {item.payoutDetails?.upiId
+                                  ? "Demonstration details submitted"
+                                  : "-"}
+                              </td>
 
-                <td style={{ padding: "12px" }}>
-                  {item.createdAt
-                    ? new Date(item.createdAt).toLocaleDateString()
-                    : "-"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )}
-  </div>
-</section>
+                              <td
+                                style={{
+                                  padding: "12px",
+                                  fontWeight: "600",
+                                  color:
+                                    item.status === "APPROVED"
+                                      ? "#087c58"
+                                      : item.status === "REJECTED"
+                                        ? "#b42318"
+                                        : "#946200",
+                                }}
+                              >
+                                {item.status}
+                              </td>
+
+                              <td style={{ padding: "12px" }}>
+                                {item.createdAt
+                                  ? new Date(
+                                      item.createdAt
+                                    ).toLocaleDateString()
+                                  : "-"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </section>
+
               {/* REDEMPTION HISTORY */}
               <section
                 style={{
@@ -958,7 +1106,12 @@ const handleWithdrawal = async (e) => {
                 </h2>
 
                 {redemptionHistoryError && (
-                  <p style={{ color: "#b42318", marginBottom: "12px" }}>
+                  <p
+                    style={{
+                      color: "#b42318",
+                      marginBottom: "12px",
+                    }}
+                  >
                     {redemptionHistoryError}
                   </p>
                 )}
@@ -978,10 +1131,18 @@ const handleWithdrawal = async (e) => {
                     >
                       <thead>
                         <tr>
-                          <th style={{ padding: "12px" }}>Reward</th>
-                          <th style={{ padding: "12px" }}>Points Spent</th>
-                          <th style={{ padding: "12px" }}>Status</th>
-                          <th style={{ padding: "12px" }}>Date</th>
+                          <th style={{ padding: "12px" }}>
+                            Reward
+                          </th>
+                          <th style={{ padding: "12px" }}>
+                            Points Spent
+                          </th>
+                          <th style={{ padding: "12px" }}>
+                            Status
+                          </th>
+                          <th style={{ padding: "12px" }}>
+                            Date
+                          </th>
                         </tr>
                       </thead>
 
@@ -997,7 +1158,10 @@ const handleWithdrawal = async (e) => {
                             </td>
 
                             <td style={{ padding: "12px" }}>
-                              {item.pointsSpent ?? item.pointsRequired ?? "-"} VEs
+                              {item.pointsSpent ??
+                                item.pointsRequired ??
+                                "-"}{" "}
+                              VEs
                             </td>
 
                             <td style={{ padding: "12px" }}>
@@ -1006,7 +1170,9 @@ const handleWithdrawal = async (e) => {
 
                             <td style={{ padding: "12px" }}>
                               {item.createdAt
-                                ? new Date(item.createdAt).toLocaleDateString()
+                                ? new Date(
+                                    item.createdAt
+                                  ).toLocaleDateString()
                                 : "-"}
                             </td>
                           </tr>
@@ -1045,10 +1211,18 @@ const handleWithdrawal = async (e) => {
                     >
                       <thead>
                         <tr>
-                          <th style={{ padding: "12px" }}>Type</th>
-                          <th style={{ padding: "12px" }}>Amount</th>
-                          <th style={{ padding: "12px" }}>Description</th>
-                          <th style={{ padding: "12px" }}>Date</th>
+                          <th style={{ padding: "12px" }}>
+                            Type
+                          </th>
+                          <th style={{ padding: "12px" }}>
+                            Amount
+                          </th>
+                          <th style={{ padding: "12px" }}>
+                            Description
+                          </th>
+                          <th style={{ padding: "12px" }}>
+                            Date
+                          </th>
                         </tr>
                       </thead>
 
@@ -1079,7 +1253,9 @@ const handleWithdrawal = async (e) => {
 
                             <td style={{ padding: "12px" }}>
                               {item.createdAt
-                                ? new Date(item.createdAt).toLocaleDateString()
+                                ? new Date(
+                                    item.createdAt
+                                  ).toLocaleDateString()
                                 : "-"}
                             </td>
                           </tr>
@@ -1115,6 +1291,31 @@ const handleWithdrawal = async (e) => {
           Earn. Redeem. Repeat.
         </span>
       </nav>
+
+      <div
+        style={{
+          maxWidth: "1100px",
+          margin: "18px auto",
+          padding: "16px 20px",
+          background: "#fff8e8",
+          border: "1px solid #ead7a5",
+          borderRadius: "10px",
+          color: "#654d19",
+          fontSize: "14px",
+          lineHeight: "1.6",
+        }}
+      >
+        <strong>Academic Project Notice</strong>
+
+        <p style={{ marginTop: "6px" }}>
+          VELoop Rewards is currently an academic project.
+          VEs are demonstration reward points, not real money.
+          Wallet and withdrawal workflows demonstrate application
+          functionality. Actual UPI or bank transfers are not
+          currently integrated. Real-money payment support is
+          planned as a future enhancement.
+        </p>
+      </div>
 
       <main className="auth-container">
         <section className="welcome-section">
@@ -1209,9 +1410,13 @@ const handleWithdrawal = async (e) => {
                   borderRadius: "8px",
                   fontSize: "13px",
                   background:
-                    messageType === "success" ? "#e7f6ed" : "#fdeaea",
+                    messageType === "success"
+                      ? "#e7f6ed"
+                      : "#fdeaea",
                   color:
-                    messageType === "success" ? "#176b3a" : "#b42318",
+                    messageType === "success"
+                      ? "#176b3a"
+                      : "#b42318",
                 }}
               >
                 {message}
@@ -1262,14 +1467,18 @@ const handleWithdrawal = async (e) => {
                     required
                     minLength={6}
                     autoComplete={
-                      isLogin ? "current-password" : "new-password"
+                      isLogin
+                        ? "current-password"
+                        : "new-password"
                     }
                   />
 
                   <button
                     type="button"
                     className="show-password"
-                    onClick={() => setShowPassword(!showPassword)}
+                    onClick={() =>
+                      setShowPassword(!showPassword)
+                    }
                   >
                     {showPassword ? "Hide" : "Show"}
                   </button>
