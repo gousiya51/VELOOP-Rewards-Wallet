@@ -158,7 +158,7 @@ function AdminDashboard({ token, user, onLogout }) {
 
     if (action === "approve") {
       const transactionReference = window.prompt(
-        "Enter the real payment transaction reference. Only continue after you have actually sent the payout:"
+         "Enter a demo transaction reference for this academic project. No real UPI payment is made:"
       );
 
       if (transactionReference === null) return;
@@ -176,7 +176,7 @@ function AdminDashboard({ token, user, onLogout }) {
       if (reviewNote === null) return;
 
       const confirmed = window.confirm(
-        "Confirm that the payout has already been sent and the transaction reference is correct."
+        "Confirm demo approval. This records the withdrawal as approved for demonstration only; no money is transferred."
       );
 
       if (!confirmed) return;
