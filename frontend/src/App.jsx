@@ -1308,12 +1308,8 @@ function App() {
         <strong>Academic Project Notice</strong>
 
         <p style={{ marginTop: "6px" }}>
-          VELoop Rewards is currently an academic project.
-          VEs are demonstration reward points, not real money.
-          Wallet and withdrawal workflows demonstrate application
-          functionality. Actual UPI or bank transfers are not
-          currently integrated. Real-money payment support is
-          planned as a future enhancement.
+          VELoop Rewards – Project Information
+          VELoop Rewards is a rewards management platform developed as a software project. Wallet balances represent reward points. Payment and withdrawal features are subject to actual payment integration.
         </p>
       </div>
 
