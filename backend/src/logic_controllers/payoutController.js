@@ -15,8 +15,10 @@ const getPayoutOptions = async (req, res) => {
             payoutMethods
         });
     } catch (error) {
+        console.error("Get payout options error:", error);
+
         return res.status(500).json({
-            message: error.message
+            message: "Failed to fetch payout options"
         });
     }
 };
@@ -26,13 +28,17 @@ const createWithdrawal = async (req, res) => {
     let session;
 
     try {
-        session = await mongoose.startSession();
-
         const userId = req.userId;
         const { method, optionId, payoutDetails } = req.body;
         const idempotencyKey = req.headers["idempotency-key"];
 
-        if (!method || !optionId || !payoutDetails) {
+        if (
+            typeof method !== "string" ||
+            !method.trim() ||
+            typeof optionId !== "string" ||
+            !optionId.trim() ||
+            !payoutDetails
+        ) {
             return res.status(400).json({
                 message: "Method, optionId and payoutDetails are required"
             });
@@ -58,9 +64,12 @@ const createWithdrawal = async (req, res) => {
             });
         }
 
+        const cleanKey = idempotencyKey.trim();
+
+        // Return an existing request for the same idempotency key
         const existingWithdrawal = await Withdrawal.findOne({
             userId,
-            idempotencyKey: idempotencyKey.trim()
+            idempotencyKey: cleanKey
         });
 
         if (existingWithdrawal) {
@@ -90,13 +99,16 @@ const createWithdrawal = async (req, res) => {
             });
         }
 
+        if (selectedMethod.method !== "UPI") {
+            return res.status(400).json({
+                message: "This payout method is not available yet"
+            });
+        }
+
         if (
-            selectedMethod.method === "UPI" &&
-            (
-                typeof payoutDetails.upiId !== "string" ||
-                !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(
-                    payoutDetails.upiId.trim()
-                )
+            typeof payoutDetails.upiId !== "string" ||
+            !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(
+                payoutDetails.upiId.trim()
             )
         ) {
             return res.status(400).json({
@@ -104,16 +116,25 @@ const createWithdrawal = async (req, res) => {
             });
         }
 
-        if (selectedMethod.method !== "UPI") {
-            return res.status(400).json({
-                message: "This payout method is not available yet"
-            });
-        }
-
         const requiredVEs = selectedOption.requiredVEs;
         const currencyAmount = selectedOption.payoutValue;
 
+        if (
+            !Number.isSafeInteger(requiredVEs) ||
+            requiredVEs <= 0 ||
+            typeof currencyAmount !== "number" ||
+            !Number.isFinite(currencyAmount) ||
+            currencyAmount <= 0
+        ) {
+            return res.status(400).json({
+                message: "Invalid payout configuration"
+            });
+        }
+
+        session = await mongoose.startSession();
+
         let createdWithdrawal;
+        let updatedBalance;
 
         await session.withTransaction(async () => {
             const user = await User.findOneAndUpdate(
@@ -136,18 +157,20 @@ const createWithdrawal = async (req, res) => {
                 const existingUser = await User.findById(userId)
                     .session(session);
 
-                if (!existingUser) {
-                    const error = new Error("User not found");
-                    error.statusCode = 404;
-                    throw error;
-                }
+                const error = new Error(
+                    existingUser
+                        ? "Insufficient wallet balance"
+                        : "User not found"
+                );
 
-                const error = new Error("Insufficient wallet balance");
-                error.statusCode = 400;
+                error.statusCode = existingUser ? 400 : 404;
                 throw error;
             }
 
-            const withdrawal = await Withdrawal.create(
+            const balanceAfter = user.walletBalance;
+            const balanceBefore = balanceAfter + requiredVEs;
+
+            const withdrawals = await Withdrawal.create(
                 [{
                     userId,
                     method,
@@ -160,36 +183,70 @@ const createWithdrawal = async (req, res) => {
                         upiId: payoutDetails.upiId.trim()
                     },
                     status: "PENDING",
-                    idempotencyKey: idempotencyKey.trim()
+                    idempotencyKey: cleanKey
                 }],
                 { session }
             );
 
+            const withdrawal = withdrawals[0];
+
+            // Record the wallet deduction in the ledger
             await Transaction.create(
                 [{
                     userId,
                     type: "DEBIT",
                     amount: requiredVEs,
-                    description: `UPI withdrawal request: ₹${currencyAmount}`
+                    currency: "VES",
+                    balanceBefore,
+                    balanceAfter,
+                    source: "WITHDRAWAL",
+                    referenceId: withdrawal._id,
+                    status: "COMPLETED",
+                    description: `UPI withdrawal request: ₹${currencyAmount}`,
+                    metadata: {
+                        method,
+                        optionId,
+                        withdrawalId: withdrawal._id
+                    }
                 }],
                 { session }
             );
 
-            createdWithdrawal = withdrawal[0];
+            createdWithdrawal = withdrawal;
+            updatedBalance = user.walletBalance;
         });
-
-        const updatedUser = await User.findById(userId);
 
         return res.status(201).json({
             message: "Withdrawal request created successfully",
             withdrawal: createdWithdrawal,
-            walletBalance: updatedUser.walletBalance
+            walletBalance: updatedBalance
         });
 
     } catch (error) {
+        console.error("Create withdrawal error:", error);
+
+        // Handle simultaneous duplicate requests
+        if (error.code === 11000) {
+            const existing = await Withdrawal.findOne({
+                userId: req.userId,
+                idempotencyKey:
+                    req.headers["idempotency-key"]?.trim()
+            });
+
+            if (existing) {
+                return res.status(200).json({
+                    message: "Duplicate request. Existing withdrawal returned.",
+                    withdrawal: existing
+                });
+            }
+        }
+
         return res.status(error.statusCode || 500).json({
-            message: error.message
+            message: error.statusCode
+                ? error.message
+                : "Failed to create withdrawal request"
         });
+
     } finally {
         if (session) {
             await session.endSession();
@@ -211,8 +268,10 @@ const getWithdrawalHistory = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Get withdrawal history error:", error);
+
         return res.status(500).json({
-            message: error.message
+            message: "Failed to fetch withdrawal history"
         });
     }
 };
@@ -252,13 +311,15 @@ const getAllWithdrawals = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Get all withdrawals error:", error);
+
         return res.status(500).json({
-            message: error.message
+            message: "Failed to fetch withdrawal requests"
         });
     }
 };
 
-// ADMIN: Approve withdrawal with UPI transaction reference
+// ADMIN: Approve withdrawal with transaction reference
 const approveWithdrawal = async (req, res) => {
     try {
         const { withdrawalId } = req.params;
@@ -268,7 +329,7 @@ const approveWithdrawal = async (req, res) => {
             transactionReference
         } = req.body || {};
 
-        if (!mongoose.Types.ObjectId.isValid(withdrawalId)) {
+        if (!mongoose.isValidObjectId(withdrawalId)) {
             return res.status(400).json({
                 message: "Invalid withdrawal ID"
             });
@@ -276,10 +337,11 @@ const approveWithdrawal = async (req, res) => {
 
         if (
             typeof transactionReference !== "string" ||
-            !transactionReference.trim()
+            !transactionReference.trim() ||
+            transactionReference.trim().length > 150
         ) {
             return res.status(400).json({
-                message: "UPI transaction reference is required"
+                message: "A valid transaction reference is required"
             });
         }
 
@@ -323,8 +385,10 @@ const approveWithdrawal = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Approve withdrawal error:", error);
+
         return res.status(500).json({
-            message: error.message
+            message: "Failed to approve withdrawal"
         });
     }
 };
@@ -337,7 +401,7 @@ const rejectWithdrawal = async (req, res) => {
         const { withdrawalId } = req.params;
         const { rejectionReason } = req.body || {};
 
-        if (!mongoose.Types.ObjectId.isValid(withdrawalId)) {
+        if (!mongoose.isValidObjectId(withdrawalId)) {
             return res.status(400).json({
                 message: "Invalid withdrawal ID"
             });
@@ -345,10 +409,11 @@ const rejectWithdrawal = async (req, res) => {
 
         if (
             typeof rejectionReason !== "string" ||
-            !rejectionReason.trim()
+            !rejectionReason.trim() ||
+            rejectionReason.trim().length > 500
         ) {
             return res.status(400).json({
-                message: "Rejection reason is required"
+                message: "A valid rejection reason is required"
             });
         }
 
@@ -403,12 +468,28 @@ const rejectWithdrawal = async (req, res) => {
                 throw error;
             }
 
+            const balanceAfter = user.walletBalance;
+            const balanceBefore =
+                balanceAfter - withdrawal.requiredVEs;
+
+            // Record the refund in the ledger
             await Transaction.create(
                 [{
                     userId: withdrawal.userId,
                     type: "CREDIT",
                     amount: withdrawal.requiredVEs,
-                    description: `Refund for rejected withdrawal: ${withdrawal._id}`
+                    currency: "VES",
+                    balanceBefore,
+                    balanceAfter,
+                    source: "WITHDRAWAL_REFUND",
+                    referenceId: withdrawal._id,
+                    status: "COMPLETED",
+                    description: `Refund for rejected withdrawal: ${withdrawal._id}`,
+                    metadata: {
+                        withdrawalId: withdrawal._id,
+                        rejectionReason: rejectionReason.trim()
+                    },
+                    performedBy: req.userId
                 }],
                 { session }
             );
@@ -424,9 +505,14 @@ const rejectWithdrawal = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Reject withdrawal error:", error);
+
         return res.status(error.statusCode || 500).json({
-            message: error.message
+            message: error.statusCode
+                ? error.message
+                : "Failed to reject withdrawal"
         });
+
     } finally {
         if (session) {
             await session.endSession();

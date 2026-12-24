@@ -1,5 +1,4 @@
 
-
 const mongoose = require("mongoose");
 
 const User = require("../data_models/User");
@@ -26,17 +25,29 @@ const getDashboardStats = async (req, res) => {
             Withdrawal.countDocuments({ status: "APPROVED" }),
             Withdrawal.countDocuments({ status: "REJECTED" }),
             Redemption.countDocuments(),
+
             Transaction.aggregate([
                 { $match: { type: "CREDIT" } },
-                { $group: { _id: null, total: { $sum: "$amount" } } }
+                {
+                    $group: {
+                        _id: null,
+                        total: { $sum: "$amount" }
+                    }
+                }
             ]),
+
             Transaction.aggregate([
                 { $match: { type: "DEBIT" } },
-                { $group: { _id: null, total: { $sum: "$amount" } } }
+                {
+                    $group: {
+                        _id: null,
+                        total: { $sum: "$amount" }
+                    }
+                }
             ])
         ]);
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Admin dashboard statistics fetched successfully",
             dashboard: {
                 totalUsers,
@@ -51,18 +62,28 @@ const getDashboardStats = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            message: "Failed to fetch dashboard statistics",
-            error: error.message
+        console.error("Dashboard statistics error:", error);
+
+        return res.status(500).json({
+            message: "Failed to fetch dashboard statistics"
         });
     }
 };
 
+
 // 2. Get All Users
 const getAllUsers = async (req, res) => {
     try {
-        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+        const page = Math.max(
+            1,
+            parseInt(req.query.page, 10) || 1
+        );
+
+        const limit = Math.min(
+            100,
+            Math.max(1, parseInt(req.query.limit, 10) || 10)
+        );
+
         const search = (req.query.search || "").trim();
 
         const filter = { role: "USER" };
@@ -74,8 +95,18 @@ const getAllUsers = async (req, res) => {
             );
 
             filter.$or = [
-                { name: { $regex: escapedSearch, $options: "i" } },
-                { email: { $regex: escapedSearch, $options: "i" } }
+                {
+                    name: {
+                        $regex: escapedSearch,
+                        $options: "i"
+                    }
+                },
+                {
+                    email: {
+                        $regex: escapedSearch,
+                        $options: "i"
+                    }
+                }
             ];
         }
 
@@ -85,10 +116,11 @@ const getAllUsers = async (req, res) => {
                 .sort({ createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit),
+
             User.countDocuments(filter)
         ]);
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Users fetched successfully",
             pagination: {
                 totalUsers,
@@ -100,20 +132,24 @@ const getAllUsers = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            message: "Failed to fetch users",
-            error: error.message
+        console.error("Get all users error:", error);
+
+        return res.status(500).json({
+            message: "Failed to fetch users"
         });
     }
 };
+
 
 // 3. Get Individual User Details
 const getUserDetails = async (req, res) => {
     try {
         const { userId } = req.params;
 
-        if (!mongoose.Types.ObjectId.isValid(userId)) {
-            return res.status(400).json({ message: "Invalid user ID" });
+        if (!mongoose.isValidObjectId(userId)) {
+            return res.status(400).json({
+                message: "Invalid user ID"
+            });
         }
 
         const user = await User.findOne({
@@ -122,29 +158,35 @@ const getUserDetails = async (req, res) => {
         }).select("-password");
 
         if (!user) {
-            return res.status(404).json({ message: "User not found" });
+            return res.status(404).json({
+                message: "User not found"
+            });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "User details fetched successfully",
             user
         });
 
     } catch (error) {
-        res.status(500).json({
-            message: "Failed to fetch user details",
-            error: error.message
+        console.error("Get user details error:", error);
+
+        return res.status(500).json({
+            message: "Failed to fetch user details"
         });
     }
 };
+
 
 // 4. Get Individual User Transaction History
 const getUserTransactions = async (req, res) => {
     try {
         const { userId } = req.params;
 
-        if (!mongoose.Types.ObjectId.isValid(userId)) {
-            return res.status(400).json({ message: "Invalid user ID" });
+        if (!mongoose.isValidObjectId(userId)) {
+            return res.status(400).json({
+                message: "Invalid user ID"
+            });
         }
 
         const user = await User.findOne({
@@ -153,11 +195,21 @@ const getUserTransactions = async (req, res) => {
         }).select("_id name email");
 
         if (!user) {
-            return res.status(404).json({ message: "User not found" });
+            return res.status(404).json({
+                message: "User not found"
+            });
         }
 
-        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+        const page = Math.max(
+            1,
+            parseInt(req.query.page, 10) || 1
+        );
+
+        const limit = Math.min(
+            100,
+            Math.max(1, parseInt(req.query.limit, 10) || 10)
+        );
+
         const filter = { userId: user._id };
 
         const [transactions, totalTransactions] = await Promise.all([
@@ -165,10 +217,11 @@ const getUserTransactions = async (req, res) => {
                 .sort({ createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit),
+
             Transaction.countDocuments(filter)
         ]);
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "User transactions fetched successfully",
             user,
             pagination: {
@@ -181,20 +234,24 @@ const getUserTransactions = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            message: "Failed to fetch user transactions",
-            error: error.message
+        console.error("Get user transactions error:", error);
+
+        return res.status(500).json({
+            message: "Failed to fetch user transactions"
         });
     }
 };
+
 
 // 5. Get Individual User Withdrawal History
 const getUserWithdrawals = async (req, res) => {
     try {
         const { userId } = req.params;
 
-        if (!mongoose.Types.ObjectId.isValid(userId)) {
-            return res.status(400).json({ message: "Invalid user ID" });
+        if (!mongoose.isValidObjectId(userId)) {
+            return res.status(400).json({
+                message: "Invalid user ID"
+            });
         }
 
         const user = await User.findOne({
@@ -203,11 +260,21 @@ const getUserWithdrawals = async (req, res) => {
         }).select("_id name email");
 
         if (!user) {
-            return res.status(404).json({ message: "User not found" });
+            return res.status(404).json({
+                message: "User not found"
+            });
         }
 
-        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+        const page = Math.max(
+            1,
+            parseInt(req.query.page, 10) || 1
+        );
+
+        const limit = Math.min(
+            100,
+            Math.max(1, parseInt(req.query.limit, 10) || 10)
+        );
+
         const filter = { userId: user._id };
 
         const [withdrawals, totalWithdrawals] = await Promise.all([
@@ -215,10 +282,11 @@ const getUserWithdrawals = async (req, res) => {
                 .sort({ createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit),
+
             Withdrawal.countDocuments(filter)
         ]);
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "User withdrawals fetched successfully",
             user,
             pagination: {
@@ -231,20 +299,24 @@ const getUserWithdrawals = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            message: "Failed to fetch user withdrawals",
-            error: error.message
+        console.error("Get user withdrawals error:", error);
+
+        return res.status(500).json({
+            message: "Failed to fetch user withdrawals"
         });
     }
 };
+
 
 // 6. Get Individual User Redemption History
 const getUserRedemptions = async (req, res) => {
     try {
         const { userId } = req.params;
 
-        if (!mongoose.Types.ObjectId.isValid(userId)) {
-            return res.status(400).json({ message: "Invalid user ID" });
+        if (!mongoose.isValidObjectId(userId)) {
+            return res.status(400).json({
+                message: "Invalid user ID"
+            });
         }
 
         const user = await User.findOne({
@@ -253,11 +325,21 @@ const getUserRedemptions = async (req, res) => {
         }).select("_id name email");
 
         if (!user) {
-            return res.status(404).json({ message: "User not found" });
+            return res.status(404).json({
+                message: "User not found"
+            });
         }
 
-        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
+        const page = Math.max(
+            1,
+            parseInt(req.query.page, 10) || 1
+        );
+
+        const limit = Math.min(
+            100,
+            Math.max(1, parseInt(req.query.limit, 10) || 10)
+        );
+
         const filter = { userId: user._id };
 
         const [redemptions, totalRedemptions] = await Promise.all([
@@ -265,10 +347,11 @@ const getUserRedemptions = async (req, res) => {
                 .sort({ createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit),
+
             Redemption.countDocuments(filter)
         ]);
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "User redemptions fetched successfully",
             user,
             pagination: {
@@ -281,12 +364,14 @@ const getUserRedemptions = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            message: "Failed to fetch user redemptions",
-            error: error.message
+        console.error("Get user redemptions error:", error);
+
+        return res.status(500).json({
+            message: "Failed to fetch user redemptions"
         });
     }
 };
+
 
 // 7. Block or Unblock a User
 const updateUserBlockStatus = async (req, res) => {
@@ -294,7 +379,7 @@ const updateUserBlockStatus = async (req, res) => {
         const { userId } = req.params;
         const { isBlocked } = req.body;
 
-        if (!mongoose.Types.ObjectId.isValid(userId)) {
+        if (!mongoose.isValidObjectId(userId)) {
             return res.status(400).json({
                 message: "Invalid user ID"
             });
@@ -320,7 +405,7 @@ const updateUserBlockStatus = async (req, res) => {
         user.isBlocked = isBlocked;
         await user.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             message: isBlocked
                 ? "User blocked successfully"
                 : "User unblocked successfully",
@@ -333,19 +418,25 @@ const updateUserBlockStatus = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            message: "Failed to update user status",
-            error: error.message
+        console.error("Update user block status error:", error);
+
+        return res.status(500).json({
+            message: "Failed to update user status"
         });
     }
 };
-// Helper function to adjust a user's wallet
+
+
+// 8. Helper Function to Adjust a User's Wallet
+// Wallet update and transaction ledger entry are atomic.
 const adjustUserWallet = async (req, res, type) => {
+    let session;
+
     try {
         const { userId } = req.params;
-        const { amount, description } = req.body;
+        const { amount, description } = req.body || {};
 
-        if (!mongoose.Types.ObjectId.isValid(userId)) {
+        if (!mongoose.isValidObjectId(userId)) {
             return res.status(400).json({
                 message: "Invalid user ID"
             });
@@ -357,71 +448,132 @@ const adjustUserWallet = async (req, res, type) => {
             });
         }
 
-        const filter = {
-            _id: userId,
-            role: "USER"
-        };
-
-        const update = {
-            $inc: {
-                walletBalance: type === "CREDIT" ? amount : -amount
-            }
-        };
-
-        if (type === "DEBIT") {
-            filter.walletBalance = { $gte: amount };
-        }
-
-        const user = await User.findOneAndUpdate(
-            filter,
-            update,
-            { new: true }
-        );
-
-        if (!user) {
-            const existingUser = await User.findById(userId);
-
-            if (!existingUser || existingUser.role !== "USER") {
-                return res.status(404).json({
-                    message: "User not found"
-                });
-            }
-
+        if (
+            description !== undefined &&
+            (
+                typeof description !== "string" ||
+                description.length > 500
+            )
+        ) {
             return res.status(400).json({
-                message: "Insufficient wallet balance"
+                message: "Description must be a valid string"
             });
         }
 
-        const transaction = await Transaction.create({
-            userId: user._id,
-            type,
-            amount,
-            description: description || `Admin ${type.toLowerCase()}`
+        session = await mongoose.startSession();
+
+        let updatedUser;
+        let transaction;
+
+        await session.withTransaction(async () => {
+            const filter = {
+                _id: userId,
+                role: "USER"
+            };
+
+            if (type === "DEBIT") {
+                filter.walletBalance = { $gte: amount };
+            }
+
+            updatedUser = await User.findOneAndUpdate(
+                filter,
+                {
+                    $inc: {
+                        walletBalance: type === "CREDIT"
+                            ? amount
+                            : -amount
+                    }
+                },
+                {
+                    new: true,
+                    session
+                }
+            );
+
+            if (!updatedUser) {
+                const existingUser = await User.findById(userId)
+                    .session(session);
+
+                if (!existingUser || existingUser.role !== "USER") {
+                    const error = new Error("User not found");
+                    error.statusCode = 404;
+                    throw error;
+                }
+
+                const error = new Error("Insufficient wallet balance");
+                error.statusCode = 400;
+                throw error;
+            }
+
+            const balanceAfter = updatedUser.walletBalance;
+
+            const balanceBefore = type === "CREDIT"
+                ? balanceAfter - amount
+                : balanceAfter + amount;
+
+            const transactions = await Transaction.create(
+                [
+                    {
+                        userId: updatedUser._id,
+                        type,
+                        amount,
+                        currency: "VES",
+                        balanceBefore,
+                        balanceAfter,
+                        source: type === "CREDIT"
+                            ? "ADMIN_CREDIT"
+                            : "ADMIN_DEBIT",
+                        status: "COMPLETED",
+                        description: description?.trim() ||
+                            `Admin ${type.toLowerCase()}`,
+                        metadata: {
+                            adminId: req.userId
+                        },
+                        performedBy: req.userId
+                    }
+                ],
+                { session }
+            );
+
+            transaction = transactions[0];
         });
 
         return res.status(200).json({
             message: `User wallet ${type.toLowerCase()} successful`,
-            userId: user._id,
-            walletBalance: user.walletBalance,
+            userId: updatedUser._id,
+            walletBalance: updatedUser.walletBalance,
             transaction
         });
 
     } catch (error) {
-        return res.status(500).json({
-            message: "Wallet adjustment failed",
-            error: error.message
+        console.error("Admin wallet adjustment error:", error);
+
+        return res.status(error.statusCode || 500).json({
+            message: error.statusCode
+                ? error.message
+                : "Wallet adjustment failed"
         });
+
+    } finally {
+        if (session) {
+            await session.endSession();
+        }
     }
 };
 
+
+// 9. Admin Credit User Wallet
 const creditUserWallet = async (req, res) => {
     return adjustUserWallet(req, res, "CREDIT");
 };
 
+
+// 10. Admin Debit User Wallet
 const debitUserWallet = async (req, res) => {
     return adjustUserWallet(req, res, "DEBIT");
 };
-// Export All Admin Functions
+
+
 // Export All Admin Functions
 module.exports = {
     getDashboardStats,

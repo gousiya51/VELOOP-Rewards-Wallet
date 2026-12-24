@@ -7,6 +7,7 @@ const connectDB = require("./db");
 
 const app = express();
 
+// Middleware
 app.use(cors());
 app.use(express.json());
 
@@ -17,26 +18,13 @@ const rewardRoutes = require("./src/api_routes/rewardRoutes");
 const payoutRoutes = require("./src/api_routes/payoutRoutes");
 const adminRoutes = require("./src/api_routes/adminRoutes");
 
-app.get("/api/admin/route-check", (req, res) => {
-    console.log("DIAGNOSTIC ROUTE HIT!");
-
-    return res.status(200).json({
-        message: "Admin diagnostic route is working"
-    });
-});
-
 // Mount Routes
 app.use("/api/users", userRoutes);
 app.use("/api/wallet", walletRoutes);
 app.use("/api/rewards", rewardRoutes);
 app.use("/api/payout", payoutRoutes);
 app.use("/api/admin", adminRoutes);
-console.log(
-    "REGISTERED ROUTES:",
-    app.router.stack
-        .filter(layer => layer.route)
-        .map(layer => layer.route.path)
-);
+
 // Home Route
 app.get("/", (req, res) => {
     res.send("Veloop Reward Backend is Running!");
@@ -62,8 +50,9 @@ const startServer = async () => {
             "Server could not start because MongoDB connection failed.",
             error.message
         );
+
+        process.exit(1);
     }
 };
 
 startServer();
-

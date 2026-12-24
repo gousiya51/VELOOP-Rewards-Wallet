@@ -1,6 +1,5 @@
 
 const mongoose = require("mongoose");
-
 const User = require("../data_models/User");
 const Transaction = require("../data_models/Transaction");
 
@@ -22,39 +21,34 @@ const getWalletBalance = async (req, res) => {
             walletBalance: user.walletBalance,
             totalRewards: user.totalRewards
         });
-
     } catch (error) {
         console.error("Get wallet balance error:", error);
 
         return res.status(500).json({
-            message: "Failed to fetch wallet balance",
-            error: error.message
+            message: "Failed to fetch wallet balance"
         });
     }
 };
 
-
-// 2. Debit Rewards - Atomic Transaction
+// 2. Debit Wallet - Atomic Transaction
 const debitRewards = async (req, res) => {
     let session;
 
     try {
         const { amount, description } = req.body;
 
-        // Validate amount
         if (!Number.isSafeInteger(amount) || amount <= 0) {
             return res.status(400).json({
                 message: "Amount must be a positive whole number"
             });
         }
 
-        // Validate optional description
         if (
             description !== undefined &&
-            typeof description !== "string"
+            (typeof description !== "string" || description.length > 500)
         ) {
             return res.status(400).json({
-                message: "Description must be a string"
+                message: "Description must be a valid string"
             });
         }
 
@@ -65,9 +59,6 @@ const debitRewards = async (req, res) => {
         let userExists = true;
 
         await session.withTransaction(async () => {
-
-            // Deduct only if sufficient balance exists.
-            // This conditional update prevents concurrent overspending.
             updatedUser = await User.findOneAndUpdate(
                 {
                     _id: req.userId,
@@ -92,13 +83,21 @@ const debitRewards = async (req, res) => {
                 return;
             }
 
-            // Create transaction in the same database transaction.
+            const balanceAfter = updatedUser.walletBalance;
+            const balanceBefore = balanceAfter + amount;
+
             const transactions = await Transaction.create(
                 [{
                     userId: updatedUser._id,
                     type: "DEBIT",
                     amount,
-                    description: description || "Wallet debit"
+                    currency: "VES",
+                    balanceBefore,
+                    balanceAfter,
+                    source: "WALLET_DEBIT",
+                    status: "COMPLETED",
+                    description: description?.trim() || "Wallet debit",
+                    metadata: {}
                 }],
                 { session }
             );
@@ -128,10 +127,8 @@ const debitRewards = async (req, res) => {
         console.error("Debit wallet error:", error);
 
         return res.status(500).json({
-            message: "Failed to debit wallet",
-            error: error.message
+            message: "Failed to debit wallet"
         });
-
     } finally {
         if (session) {
             await session.endSession();
@@ -139,17 +136,40 @@ const debitRewards = async (req, res) => {
     }
 };
 
-
-// 3. Get Transaction History
+// 3. Get Transaction History with Pagination
 const getTransactionHistory = async (req, res) => {
     try {
-        const transactions = await Transaction.find({
+        const page = Math.max(
+            1,
+            parseInt(req.query.page, 10) || 1
+        );
+
+        const limit = Math.min(
+            100,
+            Math.max(1, parseInt(req.query.limit, 10) || 10)
+        );
+
+        const filter = {
             userId: req.userId
-        }).sort({ createdAt: -1 });
+        };
+
+        const [transactions, totalTransactions] = await Promise.all([
+            Transaction.find(filter)
+                .sort({ createdAt: -1 })
+                .skip((page - 1) * limit)
+                .limit(limit),
+
+            Transaction.countDocuments(filter)
+        ]);
 
         return res.status(200).json({
             message: "Transaction history fetched successfully",
-            totalTransactions: transactions.length,
+            totalTransactions,
+            pagination: {
+                currentPage: page,
+                totalPages: Math.ceil(totalTransactions / limit),
+                limit
+            },
             transactions
         });
 
@@ -157,12 +177,10 @@ const getTransactionHistory = async (req, res) => {
         console.error("Get transaction history error:", error);
 
         return res.status(500).json({
-            message: "Failed to fetch transaction history",
-            error: error.message
+            message: "Failed to fetch transaction history"
         });
     }
 };
-
 
 module.exports = {
     getWalletBalance,

@@ -1,7 +1,7 @@
 
 const express = require("express");
 const router = express.Router();
-console.log("ADMIN ROUTES FILE LOADED");
+
 
 const protect = require("../middleware/authMiddleware");
 
@@ -31,7 +31,7 @@ router.get("/users", protect, protect.adminOnly, getAllUsers);
 
 // All withdrawal requests
 router.get("/withdrawals", protect, protect.adminOnly, getAllWithdrawals);
-console.log("ADMIN WITHDRAWALS ROUTE REGISTERED");
+
 // Approve withdrawal
 router.patch(
     "/withdrawals/:withdrawalId/approve",
